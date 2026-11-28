@@ -1501,3 +1501,31 @@ body.out { cursor: none; }
   #pv { padding: 0; }
   body { background: #fff; color: #000; }
 }
+/* ============================================
+   INDICATEUR "EN DIRECT" DANS L'EN-TÊTE
+   ============================================ */
+#pv-live-ind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(233, 80, 63, .15);
+  color: #e9503f;
+  font: 600 .72rem var(--font-ui);
+  letter-spacing: .03em;
+  border: 1px solid rgba(233, 80, 63, .35);
+  flex: none;
+  margin-left: 8px;
+}
+#pv-live-ind i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e9503f;
+  animation: pvPulse 1.6s ease-in-out infinite;
+}
+#pv-live-ind[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  #pv-live-ind i { animation: none; }
+}
