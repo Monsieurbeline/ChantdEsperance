@@ -214,10 +214,82 @@ function renderList() {
   $('#ul').innerHTML = h;
 }
 
+function setView(v) {
+  view = v;
+  const pr = v === 'prog';
+  $('#vt').textContent = pr ? 'Programme' : 'Chants';
+  $('#q').hidden = pr;
+  $('#pacts').hidden = !pr;
+  document.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  renderChips();
+  renderList();
+}
+
+function pick(i) {
+  sel = i;
+  $('#ul').querySelectorAll('li.on').forEach(l => l.classList.remove('on'));
+  const r = $('#ul').querySelector(`[data-o="${i}"]`);
+  if (r) r.closest('li').classList.add('on');
+  renderPv();
+  if (mob()) $('#pv').classList.add('open');
+}
+
+function togProg(i) {
+  const k = prog.indexOf(i);
+  k < 0 ? prog.push(i) : prog.splice(k, 1);
+  saveProg();
+  renderList();
+  renderPv();
+}
+
+/* ---------- ÉVÉNEMENTS LISTE ---------- */
+$('#q').addEventListener('input', renderList);
+document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => setView(b.dataset.v));
+$('#chips').addEventListener('click', e => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  col = b.dataset.c || null;
+  setView('songs');
+  $('#list').scrollTop = 0;
+});
+
+$('#list').addEventListener('click', e => {
+  const g = k => e.target.closest(k);
+  let t;
+  if (t = g('[data-a]')) return togProg(+t.dataset.a);
+  if (t = g('[data-u]')) {
+    const k = +t.dataset.u;
+    if (k > 0) [prog[k - 1], prog[k]] = [prog[k], prog[k - 1]];
+    saveProg(); return renderList();
+  }
+  if (t = g('[data-d]')) {
+    const k = +t.dataset.d;
+    if (k < prog.length - 1) [prog[k + 1], prog[k]] = [prog[k], prog[k + 1]];
+    saveProg(); return renderList();
+  }
+  if (t = g('[data-r]')) {
+    prog.splice(+t.dataset.r, 1);
+    saveProg(); renderList(); return renderPv();
+  }
+  if (t = g('[data-o]')) pick(+t.dataset.o);
+});
+
+$('#list').addEventListener('dblclick', e => {
+  const o = e.target.closest('[data-o]');
+  if (o && !mob()) openSong([+o.dataset.o], 0);
+});
+
+$('#list').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.dataset.o) openSong([+e.target.dataset.o], 0);
+});
+
+$('#pgo').onclick = () => { if (prog.length) openSong(prog.slice(), 0); };
+$('#pcl').onclick = () => { prog = []; saveProg(); renderList(); renderPv(); };
+
 /* ============================================
    APERÇU — SEGMENTÉ + VUES
    ============================================ */
-let pvTab = 'direct'; // 'direct' | 'slides'
+let pvTab = 'direct';
 
 function updateTabIndicator() {
   const wrap = $('#pv-tabs');
@@ -253,9 +325,9 @@ function setTab(tab) {
     slidesV.classList.remove('on');
     void slidesV.offsetWidth;
     slidesV.classList.add('on');
+    renderSlidesGrid();
   }
   requestAnimationFrame(updateTabIndicator);
-  if (tab === 'slides') renderSlidesGrid();
 }
 
 document.querySelectorAll('#pv-tabs button').forEach(b => {
@@ -265,13 +337,13 @@ document.querySelectorAll('#pv-tabs button').forEach(b => {
 /* Rendu de la grille de vignettes */
 function renderSlidesGrid() {
   const grid = $('#pv-grid');
+  if (!grid) return;
   const s = DATA[sel];
   if (!s) {
     grid.innerHTML = '<div class="pv-empty">Choisissez un chant pour voir ses diapositives.</div>';
     return;
   }
   const sl = slides(s);
-  const titleSlide = pf.title;
   grid.innerHTML = sl.map((x, k) => {
     const isLive = plan[p] === sel && k === s;
     const typeLabel = x.k === 'r'
@@ -304,12 +376,9 @@ document.addEventListener('click', e => {
   if (!card) return;
   const sk = +card.dataset.sk;
   if (!DATA[sel]) return;
-  s = sk;
   if (mob()) {
-    // sur mobile : ouvrir la projection
     openSong([sel], 0, sk);
   } else {
-    // sur desktop : sync + bascule sur Direct
     if (plan.length === 0 || plan[p] !== sel) {
       plan = [sel]; p = 0;
     }
@@ -318,6 +387,18 @@ document.addEventListener('click', e => {
     setTab('direct');
   }
 });
+
+/* ============================================
+   RENDU DE L'APERÇU (appelé après sélection)
+   ============================================ */
+function renderPv() {
+  meta();
+  if (pvTab === 'slides') renderSlidesGrid();
+  if (!DATA[sel] && pvTab === 'slides') {
+    const grid = $('#pv-grid');
+    if (grid) grid.innerHTML = '<div class="pv-empty">Choisissez un chant pour voir ses diapositives.</div>';
+  }
+}
 
 /* ============================================
    APPARENCE — index + médias
@@ -1192,8 +1273,6 @@ $('#list').addEventListener('scroll', () => {
   $('#app').classList.toggle('scrolled', $('#list').scrollTop > 36);
 }, { passive: true });
 
-renderPv = (f => function () { f(); meta(); if (pvTab === 'slides') renderSlidesGrid(); })(renderPv);
-
 addEventListener('message', e => {
   const m = e.data;
   if (!m || !m.t) return;
@@ -1230,7 +1309,6 @@ if (OUT) {
     $('#pvf').style.transform = `scale(${$('#mon').clientWidth / 1280})`;
   }).observe($('#mon'));
   setInterval(meta, 1500);
-  // Initialiser l'indicateur du segmenté
   requestAnimationFrame(updateTabIndicator);
 }
 
