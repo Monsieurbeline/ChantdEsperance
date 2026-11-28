@@ -1351,3 +1351,29 @@ body.out { cursor: none; }
   .don-actions .go { justify-content: center; }
   .don-actions .ghost { order: 2; }
 }
+/* ============================================
+   TRANSITIONS ENTRE DIAPOSITIVES
+   ============================================ */
+#txt {
+  transition: opacity .22s ease, transform .26s cubic-bezier(.4, 0, .2, 1);
+  will-change: opacity, transform;
+}
+#txt.swap-out {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+#txt.swap-in {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+/* Respect de prefers-reduced-motion : fondu uniquement, pas de glissement */
+@media (prefers-reduced-motion: reduce) {
+  #txt {
+    transition: opacity .12s linear;
+  }
+  #txt.swap-out,
+  #txt.swap-in {
+    transform: none;
+  }
+}
