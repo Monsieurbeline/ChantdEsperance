@@ -1,4 +1,4 @@
-/* ============================================
+}/* ============================================
    CHANTS D'ESPÉRANCE - app.js PRO FINAL
    Auteur : Tegaud Beline
    ============================================ */
@@ -938,7 +938,10 @@ $('#newb').onclick = () => editSong(null);
    PROJECTION
    ============================================ */
 const st = $('#stage');
-let plan = [], p = 0, s = 0, idle, wl, baseFontSize = 0;
+let plan = [], p = 0, s = 0, idle, wl;
+let baseFontSize = 0;       // taille de base calculée une fois par chant
+let drawLock = false;       // verrou anti-clic-trop-rapide
+let drawPending = null;
 
 function slides(sg) {
   const out = [];
@@ -952,12 +955,68 @@ function slides(sg) {
   return out;
 }
 
-function draw() {
-  const sg = DATA[plan[p]];
-  if (!sg) return;
+/* ---------- CALCUL DE LA TAILLE UNIFORME PAR CHANT ---------- */
+/* On teste toutes les diapositives du chant (couplets + refrain) pour trouver
+   la plus petite taille qui évite le débordement. Cette taille est ensuite
+   appliquée à toutes les diapositives du chant. */
+function computeBaseFontSize(sg) {
   const sl = slides(sg);
-  s = Math.max(0, Math.min(s, sl.length - 1));
-  const x = sl[s], t = $('#txt');
+  const b = $('#slide');
+  const t = $('#txt');
+  const c = getComputedStyle(b);
+  const W = b.clientWidth - parseFloat(c.paddingLeft) * 2;
+  const H = b.clientHeight - parseFloat(c.paddingTop) * 2 - $('#lab').offsetHeight * 2;
+
+  // Taille de départ (basée sur l'écran et la préférence utilisateur)
+  let f = Math.max(20, Math.min(innerHeight * .12, innerWidth * .08) * pf.sc);
+
+  // Sauvegarder l'état actuel du texte
+  const oldFont = t.style.fontSize;
+  const oldClass = t.className;
+  const oldText = t.textContent;
+  const oldHTML = t.innerHTML;
+
+  // Tester chaque diapositive
+  for (const x of sl) {
+    if (x.k === 't') {
+      t.innerHTML = (sg.n != null ? `<div class="tn">${sg.n}</div>` : '') +
+        `<div>${esc(sg.t)}</div><div class="tc">${esc(CN[sg.c])}</div>`;
+    } else {
+      t.textContent = x.x;
+    }
+    t.style.fontSize = f + 'px';
+
+    // Réduire si nécessaire
+    let trial = f;
+    while (trial > 16 && (t.offsetHeight > H || t.scrollWidth > t.clientWidth + 1 || t.offsetWidth > W)) {
+      trial -= 2;
+      t.style.fontSize = trial + 'px';
+    }
+    if (trial < f) f = trial;
+  }
+
+  // Restaurer l'état
+  t.style.fontSize = oldFont;
+  t.className = oldClass;
+  if (oldHTML !== oldText) t.innerHTML = oldHTML;
+  else t.textContent = oldText;
+
+  return f;
+}
+
+/* ---------- APPARENCE DU TEXTE (partagée) ---------- */
+function applyTextStyle() {
+  const t = $('#txt');
+  t.style.fontFamily = F[pf.font] || F.serif;
+  t.style.fontWeight = pf.font === 'bold' ? 800 : '';
+  t.style.textShadow = pf.shadow ? '0 .04em .14em rgba(0,0,0,.75)' : '';
+  t.style.textTransform = pf.caps ? 'uppercase' : '';
+  st.style.setProperty('--st', pf.color || '#f5f1e6');
+}
+
+/* ---------- CONTENU D'UNE DIAPOSITIVE ---------- */
+function applySlideContent(x, sg) {
+  const t = $('#txt');
   t.className = x.k === 'r' ? 'r' : '';
   t.textContent = '';
   if (x.k === 't') {
@@ -969,32 +1028,77 @@ function draw() {
     t.textContent = x.x;
   }
   $('#fl').textContent = (sg.n != null ? sg.n + ' · ' : '') + sg.t;
-  $('#fr').textContent = (plan.length > 1 ? `chant ${p + 1}/${plan.length} · ` : '') + `${s + 1}/${sl.length}`;
+  $('#fr').textContent = (plan.length > 1 ? `chant ${p + 1}/${plan.length} · ` : '') + `${s + 1}/${slides(sg).length}`;
   $('#bt').classList.toggle('on', pf.title);
   $('#br').classList.toggle('on', pf.rep);
-  t.style.fontFamily = F[pf.font] || F.serif;
-  t.style.fontWeight = pf.font === 'bold' ? 800 : '';
-  t.style.textShadow = pf.shadow ? '0 .04em .14em rgba(0,0,0,.75)' : '';
-  t.style.textTransform = pf.caps ? 'uppercase' : '';
-  st.style.setProperty('--st', pf.color || '#f5f1e6');
+  applyTextStyle();
   fit();
 }
 
+/* ---------- AJUSTEMENT DE LA TAILLE (utilise baseFontSize) ---------- */
 function fit() {
-  const t = $('#txt'), b = $('#slide'), c = getComputedStyle(b);
+  const t = $('#txt');
+  const b = $('#slide');
+  const c = getComputedStyle(b);
   const W = b.clientWidth - parseFloat(c.paddingLeft) * 2;
   const H = b.clientHeight - parseFloat(c.paddingTop) * 2 - $('#lab').offsetHeight * 2;
 
   if (!baseFontSize) {
     baseFontSize = Math.max(20, Math.min(innerHeight * .12, innerWidth * .08) * pf.sc);
   }
+
   let f = baseFontSize;
   t.style.fontSize = f + 'px';
 
+  // Sécurité : si malgré le calcul de base ça déborde (rare), on réduit
   while (f > 16 && (t.offsetHeight > H || t.scrollWidth > t.clientWidth + 1 || t.offsetWidth > W)) {
     f -= 2;
     t.style.fontSize = f + 'px';
   }
+}
+
+/* ---------- DESSIN AVEC TRANSITION ---------- */
+function draw(instant = false) {
+  const sg = DATA[plan[p]];
+  if (!sg) return;
+
+  const sl = slides(sg);
+  s = Math.max(0, Math.min(s, sl.length - 1));
+  const x = sl[s];
+  const t = $('#txt');
+
+  // Si une transition est en cours, on mémorise la demande
+  if (drawLock && !instant) {
+    clearTimeout(drawPending);
+    drawPending = setTimeout(() => draw(instant), 40);
+    return;
+  }
+
+  // Mode instantané : premier affichage, écran secondaire, etc.
+  if (instant) {
+    baseFontSize = computeBaseFontSize(sg);
+    applySlideContent(x, sg);
+    return;
+  }
+
+  // Mode transitionné : fondu sortant
+  drawLock = true;
+  t.classList.add('swap-out');
+
+  setTimeout(() => {
+    // Le texte est invisible : on remplace le contenu
+    baseFontSize = computeBaseFontSize(sg);
+    applySlideContent(x, sg);
+
+    // Fondu entrant
+    t.classList.add('swap-in');
+    void t.offsetWidth;            // ← reflow forcé : indispensable
+    t.classList.remove('swap-in');
+    t.classList.remove('swap-out');
+
+    // Déverrouillage après la fin de l'animation
+    setTimeout(() => { drawLock = false; }, 240);
+  }, 220);
 }
 
 function show() {
@@ -1035,7 +1139,7 @@ function outState(m) {
     lastBg = k;
     (media.some(x => x.id === pf.bg) || PRE.some(x => x[0] === pf.bg) ? Promise.resolve() : loadMedia()).then(applyBg);
   }
-  if (plan.length) draw();
+  if (plan.length) draw(true);   // ← instantané dans la fenêtre secondaire
   else ['#txt', '#lab', '#fl', '#fr'].forEach(q => { $(q).textContent = ''; });
 }
 
@@ -1078,6 +1182,8 @@ function openSong(pl, k, sk = 0) {
   p = k;
   s = sk;
   baseFontSize = 0;
+  drawLock = false;
+  clearTimeout(drawPending);
   $('#pv').classList.remove('open');
   st.classList.remove('blank');
   if (mob()) {
@@ -1089,12 +1195,20 @@ function openSong(pl, k, sk = 0) {
     } catch (e) {}
     if (history.state !== 'stage') history.pushState('stage', '');
   }
-  show();
+  // Premier affichage : instantané (pas de fondu au démarrage)
+  if (st.classList.contains('on') && plan.length) {
+    baseFontSize = computeBaseFontSize(DATA[plan[p]]);
+    applySlideContent(slides(DATA[plan[p]])[s] || slides(DATA[plan[p]])[0], DATA[plan[p]]);
+  }
+  sync();
+  meta();
 }
 
 function close() {
   st.classList.remove('on');
   $('#set').classList.remove('on');
+  drawLock = false;
+  clearTimeout(drawPending);
   if (wl) { wl.release().catch(() => {}); wl = 0 }
   if (document.fullscreenElement) document.exitFullscreen();
   if (history.state === 'stage') history.back();
@@ -1129,7 +1243,12 @@ function wake() {
 }
 
 const tog = k => { pf[k] = !pf[k]; savePf(); show(); };
-const size = d => { pf.sc = Math.max(.4, Math.min(1.6, +(pf.sc + d).toFixed(2))); baseFontSize = 0; savePf(); show(); };
+const size = d => {
+  pf.sc = Math.max(.4, Math.min(1.6, +(pf.sc + d).toFixed(2)));
+  baseFontSize = 0;
+  savePf();
+  show();
+};
 const fs = () => document.fullscreenElement ? document.exitFullscreen() : (st.requestFullscreen && st.requestFullscreen());
 
 $('#bx').onclick = close;
@@ -1159,7 +1278,12 @@ st.addEventListener('touchend', e => {
 });
 
 addEventListener('popstate', () => { if (st.classList.contains('on')) close(); });
-addEventListener('resize', () => { if (st.classList.contains('on')) { baseFontSize = 0; fit(); } });
+addEventListener('resize', () => {
+  if (st.classList.contains('on')) {
+    baseFontSize = 0;
+    if (plan.length) fit();
+  }
+});
 
 function onKey(k) {
   wake();
@@ -1221,7 +1345,13 @@ $('#ctl').addEventListener('click', e => {
     cr: () => tog('rep'),
     cs: () => $('#bs').click(),
     cw: togPW,
-    cf: () => { if (!plan.length) return; st.classList.add('on'); applyBg(); wake(); draw(); }
+    cf: () => {
+      if (!plan.length) return;
+      st.classList.add('on');
+      applyBg();
+      wake();
+      draw(true);
+    }
   })[b.id]();
 });
 
