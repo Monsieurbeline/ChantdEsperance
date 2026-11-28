@@ -283,6 +283,19 @@ $('#list').addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.dataset.o) openSong([+e.target.dataset.o], 0);
 });
 
+$('#pv').addEventListener('click', e => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.id === 'pvx') { $('#pv').classList.remove('open'); return }
+  if ('ed' in t.dataset) return editSong(sel);
+  if ('pa' in t.dataset) return togProg(sel);
+  const go = sk => view === 'prog' && prog.includes(sel)
+    ? openSong(prog.slice(), prog.indexOf(sel), sk)
+    : openSong([sel], 0, sk);
+  if ('pg' in t.dataset) go(0);
+  else if (t.dataset.sk) go(+t.dataset.sk);
+});
+
 $('#pgo').onclick = () => { if (prog.length) openSong(prog.slice(), 0); };
 $('#pcl').onclick = () => { prog = []; saveProg(); renderList(); renderPv(); };
 
@@ -370,7 +383,7 @@ function renderSlidesGrid() {
   }).join('');
 }
 
-/* Clic sur une vignette : saute + bascule sur Direct */
+/* Clic sur une vignette : saute à la diapositive SANS changer d'onglet */
 document.addEventListener('click', e => {
   const card = e.target.closest('.pv-card');
   if (!card) return;
@@ -384,12 +397,13 @@ document.addEventListener('click', e => {
     }
     s = sk;
     show();
-    setTab('direct');
+    // On reste dans l'onglet courant. Le badge LIVE se met à jour via
+    // show() → meta() → renderSlidesGrid().
   }
 });
 
 /* ============================================
-   RENDU DE L'APERÇU (appelé après sélection)
+   RENDU DE L'APERÇU
    ============================================ */
 function renderPv() {
   meta();
@@ -1114,6 +1128,12 @@ function meta() {
       ` (${s + 1}/${sl.length})` + (plan.length > 1 ? ` · chant ${p + 1}/${plan.length}` : '');
   }
   $('#pv-title').textContent = plan.length ? ((DATA[plan[p]].n != null ? DATA[plan[p]].n + ' · ' : '') + DATA[plan[p]].t) : 'Aucun chant sélectionné';
+  // Indicateur "En direct" dans l'en-tête
+  const liveInd = $('#pv-live-ind');
+  if (liveInd) {
+    const onAir = plan.length > 0 && !st.classList.contains('blank');
+    liveInd.hidden = !onAir;
+  }
   $('#cw').textContent = $('#tw').textContent = o ? 'Fermer le projecteur' : 'Ouvrir le projecteur';
   $('#cw').classList.toggle('on', !!o);
   $('#tw').classList.toggle('on', !!o);
