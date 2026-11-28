@@ -1,4 +1,4 @@
-}/* ============================================
+/* ============================================
    CHANTS D'ESPÉRANCE - app.js PRO FINAL
    Auteur : Tegaud Beline
    ============================================ */
@@ -63,10 +63,10 @@ const saveProg = () => {
 };
 const savePf = () => ls.set('ce_pf', pf);
 
-let col = null, shown = [];
+let col = null;
 
 /* ============================================
-   SPLASH SCREEN
+   SPLASH
    ============================================ */
 const SPLASH_WORDS = [
   "« Chantez à l'Éternel un cantique nouveau » — Ps 96:1",
@@ -105,11 +105,10 @@ function initSplash() {
 }
 
 /* ============================================
-   DIALOGUE INTÉGRÉ + TOAST
+   DIALOGUE + TOAST
    ============================================ */
 const Dlg = {
   el: null, title: null, msg: null, ok: null, cancel: null, _resolve: null,
-
   init() {
     this.el = document.getElementById('dlg');
     if (!this.el) return;
@@ -124,7 +123,6 @@ const Dlg = {
       if (e.key === 'Escape' && this.el.classList.contains('on')) this.close();
     });
   },
-
   open(title, message, okText = 'Confirmer', cancelText = 'Annuler') {
     if (!this.el) return Promise.resolve(false);
     this.title.textContent = title;
@@ -143,12 +141,10 @@ const Dlg = {
       this.cancel.onclick = () => { const r = this._resolve; this.close(); r && r(false); };
     });
   },
-
   close() {
     if (this.el) this.el.classList.remove('on');
     this._resolve = null;
   },
-
   alert(title, message, okText = 'OK') {
     return this.open(title, message, okText, null);
   }
@@ -219,128 +215,112 @@ function renderList() {
 }
 
 /* ============================================
-   APERÇU (vignettes 16:9 + badge LIVE)
+   APERÇU — SEGMENTÉ + VUES
    ============================================ */
-function renderPv() {
-  const s = DATA[sel], v = $('#pvc');
+let pvTab = 'direct'; // 'direct' | 'slides'
+
+function updateTabIndicator() {
+  const wrap = $('#pv-tabs');
+  const ind = $('#pv-tab-ind');
+  if (!wrap || !ind) return;
+  const active = wrap.querySelector('button.on');
+  if (!active) return;
+  const wrapRect = wrap.getBoundingClientRect();
+  const btnRect = active.getBoundingClientRect();
+  ind.style.width = btnRect.width + 'px';
+  ind.style.transform = `translateX(${btnRect.left - wrapRect.left - 3}px)`;
+}
+
+function setTab(tab) {
+  if (tab === pvTab) return;
+  pvTab = tab;
+  document.querySelectorAll('#pv-tabs button').forEach(b => {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on);
+  });
+  const direct = $('#pv-direct');
+  const slidesV = $('#pv-slides');
+  if (tab === 'direct') {
+    slidesV.hidden = true;
+    direct.hidden = false;
+    direct.classList.remove('on');
+    void direct.offsetWidth;
+    direct.classList.add('on');
+  } else {
+    direct.hidden = true;
+    slidesV.hidden = false;
+    slidesV.classList.remove('on');
+    void slidesV.offsetWidth;
+    slidesV.classList.add('on');
+  }
+  requestAnimationFrame(updateTabIndicator);
+  if (tab === 'slides') renderSlidesGrid();
+}
+
+document.querySelectorAll('#pv-tabs button').forEach(b => {
+  b.onclick = () => setTab(b.dataset.tab);
+});
+
+/* Rendu de la grille de vignettes */
+function renderSlidesGrid() {
+  const grid = $('#pv-grid');
+  const s = DATA[sel];
   if (!s) {
-    v.innerHTML = '<div class="empty">Choisissez un chant pour voir ses paroles et le projeter.</div>';
+    grid.innerHTML = '<div class="pv-empty">Choisissez un chant pour voir ses diapositives.</div>';
     return;
   }
-  const inp = prog.includes(sel);
   const sl = slides(s);
-  v.innerHTML = `
-    <div class="pbar">
-      <button class="x" id="pvx" aria-label="Retour">
-        <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Chants
-      </button>
-    </div>
-    <div class="ph">
-      <span class="num">${s.n ?? '–'}</span>
-      <div><h2>${esc(s.t)}</h2><small>${esc(CN[s.c])}</small></div>
-      ${s.u ? '<button class="ghost" data-ed>Modifier</button>' : ''}
-    </div>
-    <div class="acts">
-      <button class="go" data-pg>Projeter</button>
-      <button class="ghost" data-pa>${inp ? '✓ Dans le programme' : '+ Programme'}</button>
-    </div>
-    ${sl.filter(x => x.k !== 't').map((x, k) => {
-      const isLive = plan[p] === sel && k === s;
-      return `<button class="card${x.k === 'r' ? ' r' : ''}${isLive ? ' live' : ''}" data-sk="${k + (pf.title ? 1 : 0)}">
-        <small>${x.k === 'r' ? (x.l || 'Refrain') : (x.l ? 'Couplet ' + x.l : '')}</small>
-        ${esc(x.x)}
-      </button>`;
-    }).join('')}
-  `;
+  const titleSlide = pf.title;
+  grid.innerHTML = sl.map((x, k) => {
+    const isLive = plan[p] === sel && k === s;
+    const typeLabel = x.k === 'r'
+      ? (x.l || 'Refrain')
+      : x.k === 't'
+        ? 'Titre'
+        : 'Couplet ' + (x.l || '');
+    let body;
+    if (x.k === 't') {
+      body = `<div class="pv-card-body"><div class="pv-card-title">
+        ${s.n != null ? `<div class="pv-n">${s.n}</div>` : ''}
+        <div class="pv-t">${esc(s.t)}</div>
+        <div class="pv-c">${esc(CN[s.c])}</div>
+      </div></div>`;
+    } else {
+      body = `<div class="pv-card-body"><div class="pv-card-text">${esc(x.x)}</div></div>`;
+    }
+    return `<button class="pv-card${x.k === 'r' ? ' r' : ''}${isLive ? ' live' : ''}"
+              data-sk="${k}" role="button" aria-label="${esc(typeLabel)}">
+      <span class="pv-card-type">${esc(typeLabel)}</span>
+      ${isLive ? '<span class="pv-card-live">LIVE</span>' : ''}
+      ${body}
+    </button>`;
+  }).join('');
 }
 
-function setView(v) {
-  view = v;
-  const pr = v === 'prog';
-  $('#vt').textContent = pr ? 'Programme' : 'Chants';
-  $('#q').hidden = pr;
-  $('#pacts').hidden = !pr;
-  document.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  renderChips();
-  renderList();
-}
-
-function pick(i) {
-  sel = i;
-  $('#ul').querySelectorAll('li.on').forEach(l => l.classList.remove('on'));
-  const r = $('#ul').querySelector(`[data-o="${i}"]`);
-  if (r) r.closest('li').classList.add('on');
-  renderPv();
-  if (mob()) $('#pv').classList.add('open');
-}
-
-function togProg(i) {
-  const k = prog.indexOf(i);
-  k < 0 ? prog.push(i) : prog.splice(k, 1);
-  saveProg();
-  renderList();
-  renderPv();
-}
-
-/* ---------- ÉVÉNEMENTS LISTE ---------- */
-$('#q').addEventListener('input', renderList);
-document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => setView(b.dataset.v));
-$('#chips').addEventListener('click', e => {
-  const b = e.target.closest('.chip');
-  if (!b) return;
-  col = b.dataset.c || null;
-  setView('songs');
-  $('#list').scrollTop = 0;
-});
-
-$('#list').addEventListener('click', e => {
-  const g = k => e.target.closest(k);
-  let t;
-  if (t = g('[data-a]')) return togProg(+t.dataset.a);
-  if (t = g('[data-u]')) {
-    const k = +t.dataset.u;
-    if (k > 0) [prog[k - 1], prog[k]] = [prog[k], prog[k - 1]];
-    saveProg(); return renderList();
+/* Clic sur une vignette : saute + bascule sur Direct */
+document.addEventListener('click', e => {
+  const card = e.target.closest('.pv-card');
+  if (!card) return;
+  const sk = +card.dataset.sk;
+  if (!DATA[sel]) return;
+  s = sk;
+  if (mob()) {
+    // sur mobile : ouvrir la projection
+    openSong([sel], 0, sk);
+  } else {
+    // sur desktop : sync + bascule sur Direct
+    if (plan.length === 0 || plan[p] !== sel) {
+      plan = [sel]; p = 0;
+    }
+    s = sk;
+    show();
+    setTab('direct');
   }
-  if (t = g('[data-d]')) {
-    const k = +t.dataset.d;
-    if (k < prog.length - 1) [prog[k + 1], prog[k]] = [prog[k], prog[k + 1]];
-    saveProg(); return renderList();
-  }
-  if (t = g('[data-r]')) {
-    prog.splice(+t.dataset.r, 1);
-    saveProg(); renderList(); return renderPv();
-  }
-  if (t = g('[data-o]')) pick(+t.dataset.o);
 });
-
-$('#list').addEventListener('dblclick', e => {
-  const o = e.target.closest('[data-o]');
-  if (o && !mob()) openSong([+o.dataset.o], 0);
-});
-
-$('#list').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.dataset.o) openSong([+e.target.dataset.o], 0);
-});
-
-$('#pv').addEventListener('click', e => {
-  const t = e.target.closest('button');
-  if (!t) return;
-  if (t.id === 'pvx') { $('#pv').classList.remove('open'); return }
-  if ('ed' in t.dataset) return editSong(sel);
-  if ('pa' in t.dataset) return togProg(sel);
-  const go = sk => view === 'prog' && prog.includes(sel)
-    ? openSong(prog.slice(), prog.indexOf(sel), sk)
-    : openSong([sel], 0, sk);
-  if ('pg' in t.dataset) go(0);
-  else if (t.dataset.sk) go(+t.dataset.sk);
-});
-
-$('#pgo').onclick = () => { if (prog.length) openSong(prog.slice(), 0); };
-$('#pcl').onclick = () => { prog = []; saveProg(); renderList(); renderPv(); };
 
 /* ============================================
-   APPARENCE
+   APPARENCE — index + médias
    ============================================ */
 const PRE = [
   ['Nuit', '#0d0a24'],
@@ -405,6 +385,9 @@ function applyBg() {
   $('#dim').style.opacity = pf.dim / 100;
 }
 
+/* ============================================
+   PANNEAU APPARENCE
+   ============================================ */
 function renderSet() {
   $('#sh').classList.remove('ed');
   const ck = (k, l) => `<label class="fr">${l}<input type="checkbox" data-k="${k}"${pf[k] ? ' checked' : ''}></label>`;
@@ -446,7 +429,6 @@ function renderSet() {
   `;
   const selEl = $('#sb select[data-k="font"]');
   if (selEl) selEl.value = pf.font;
-
   injectAboutAndDonate();
 }
 
@@ -497,7 +479,7 @@ $('#sb').addEventListener('input', e => {
 });
 
 /* ============================================
-   ZONE À PROPOS + DONATION
+   À PROPOS + DONATION
    ============================================ */
 const DON_EMAIL = 'belinetegaud@hardwcorp.com';
 const DON_EMAIL_CC = 'belinetegaud@gmail.com';
@@ -505,16 +487,15 @@ const DON_EMAIL_CC = 'belinetegaud@gmail.com';
 function injectAboutAndDonate() {
   const sb = document.getElementById('sb');
   if (!sb || sb.querySelector('.about-sep')) return;
-
-  const html = `
+  sb.insertAdjacentHTML('beforeend', `
     <div class="about-sep"></div>
     <div class="about-title">À propos</div>
     <div class="about-card">
       <p style="margin:0 0 8px"><b>Chants d'Espérance</b> · v1.0.0</p>
       <p style="margin:0 0 4px">Développé par <b>Tegaud Beline</b></p>
       <p style="margin:0 0 8px">
-        <a href="mailto:belinetegaud@hardwcorp.com" id="about-mail1">belinetegaud@hardwcorp.com</a><br>
-        <span style="font-size:.78rem">Cc : <a href="mailto:belinetegaud@gmail.com" id="about-mail2">belinetegaud@gmail.com</a></span>
+        <a href="mailto:belinetegaud@hardwcorp.com">belinetegaud@hardwcorp.com</a><br>
+        <span style="font-size:.78rem">Cc : <a href="mailto:belinetegaud@gmail.com">belinetegaud@gmail.com</a></span>
       </p>
       <p style="margin:0;font-size:.78rem;opacity:.75">
         Projection des chants du culte, hors ligne.<br>
@@ -528,58 +509,44 @@ function injectAboutAndDonate() {
       <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
       Soutenir le projet
     </button>
-  `;
-  sb.insertAdjacentHTML('beforeend', html);
-
-  const diagBtn = document.getElementById('about-diag');
-  if (diagBtn) {
-    diagBtn.onclick = async () => {
-      const nbChants = DATA.filter(x => x.u && !x.del).length;
-      const total = DATA.filter(x => !x.del).length;
-      const persisted = navigator.storage && navigator.storage.persisted
-        ? await navigator.storage.persisted().catch(() => false)
-        : false;
-      const txt =
-        `Chants d'Espérance v1.0.0\n` +
-        `Développeur : Tegaud Beline\n` +
-        `Date : ${new Date().toISOString().slice(0, 10)}\n` +
-        `Navigateur : ${navigator.userAgent}\n` +
-        `Langue : ${navigator.language}\n` +
-        `Écran : ${innerWidth}×${innerHeight}\n` +
-        `Chants personnels : ${nbChants}\n` +
-        `Chants total : ${total}\n` +
-        `Stockage durable : ${persisted ? 'oui' : 'non'}`;
-      try {
-        await navigator.clipboard.writeText(txt);
-        toast('Diagnostic copié');
-      } catch (e) {
-        await Dlg.alert('Diagnostic', txt, 'Fermer');
-      }
-    };
-  }
-
-  const donBtn = document.getElementById('about-donate');
-  if (donBtn) donBtn.onclick = () => openDonModal();
+  `);
+  document.getElementById('about-diag').onclick = async () => {
+    const nbChants = DATA.filter(x => x.u && !x.del).length;
+    const total = DATA.filter(x => !x.del).length;
+    const persisted = navigator.storage && navigator.storage.persisted
+      ? await navigator.storage.persisted().catch(() => false) : false;
+    const txt =
+      `Chants d'Espérance v1.0.0\n` +
+      `Développeur : Tegaud Beline\n` +
+      `Date : ${new Date().toISOString().slice(0, 10)}\n` +
+      `Navigateur : ${navigator.userAgent}\n` +
+      `Langue : ${navigator.language}\n` +
+      `Écran : ${innerWidth}×${innerHeight}\n` +
+      `Chants personnels : ${nbChants}\n` +
+      `Chants total : ${total}\n` +
+      `Stockage durable : ${persisted ? 'oui' : 'non'}`;
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast('Diagnostic copié');
+    } catch (e) {
+      await Dlg.alert('Diagnostic', txt, 'Fermer');
+    }
+  };
+  document.getElementById('about-donate').onclick = openDonModal;
 }
 
-/* ============================================
-   MODAL DONATION → EMAIL PRÉ-REMPLI
-   ============================================ */
 function openDonModal() {
   const don = document.getElementById('don');
   if (!don) return;
-
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('ce_don') || '{}'); } catch (e) {}
   const countryInput = document.getElementById('don-country');
   const customInput = document.getElementById('don-custom');
   const msgInput = document.getElementById('don-msg');
-
   countryInput.value = saved.country || '';
   msgInput.value = '';
   customInput.value = '';
   customInput.hidden = true;
-
   document.querySelectorAll('.don-amt').forEach(b => b.classList.remove('on'));
   if (saved.amount) {
     if (['5', '10', '20'].includes(saved.amount)) {
@@ -592,21 +559,16 @@ function openDonModal() {
       customInput.value = saved.amount;
     }
   }
-
   don.classList.add('on');
   setTimeout(() => countryInput.focus(), 100);
 }
-
 function closeDonModal() {
   const don = document.getElementById('don');
   if (don) don.classList.remove('on');
 }
-
-/* Brancher les éléments du modal don (une seule fois) */
 (function bindDonModal() {
   const don = document.getElementById('don');
   if (!don) return;
-
   document.querySelectorAll('.don-amt').forEach(btn => {
     btn.onclick = () => {
       const val = btn.dataset.amt;
@@ -622,21 +584,13 @@ function closeDonModal() {
       }
     };
   });
-
-  const xBtn = document.getElementById('don-x');
-  const cancelBtn = document.getElementById('don-cancel');
-  if (xBtn) xBtn.onclick = closeDonModal;
-  if (cancelBtn) cancelBtn.onclick = closeDonModal;
-
-  don.addEventListener('click', e => {
-    if (e.target.id === 'don') closeDonModal();
-  });
+  document.getElementById('don-x').onclick = closeDonModal;
+  document.getElementById('don-cancel').onclick = closeDonModal;
+  don.addEventListener('click', e => { if (e.target.id === 'don') closeDonModal(); });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && don.classList.contains('on')) closeDonModal();
   });
-
-  const okBtn = document.getElementById('don-ok');
-  if (okBtn) okBtn.onclick = () => {
+  document.getElementById('don-ok').onclick = () => {
     const amountBtn = document.querySelector('.don-amt.on');
     const customInput = document.getElementById('don-custom');
     let amount = '';
@@ -646,34 +600,22 @@ function closeDonModal() {
     }
     const country = document.getElementById('don-country').value.trim();
     const msg = document.getElementById('don-msg').value.trim();
-
     try {
       localStorage.setItem('ce_don', JSON.stringify({
-        amount: amountBtn
-          ? (amountBtn.dataset.amt === 'custom' ? customInput.value.trim() : amountBtn.dataset.amt)
-          : '',
+        amount: amountBtn ? (amountBtn.dataset.amt === 'custom' ? customInput.value.trim() : amountBtn.dataset.amt) : '',
         country
       }));
     } catch (e) {}
-
-    const lines = [
-      'Bonjour,',
-      '',
-      "J'utilise Chants d'Espérance et je souhaite soutenir le projet.",
-      ''
-    ];
+    const lines = ['Bonjour,', '', "J'utilise Chants d'Espérance et je souhaite soutenir le projet.", ''];
     if (amount) lines.push(`Montant envisagé : ${amount}`);
     if (country) lines.push(`Pays : ${country}`);
     if (amount || country) lines.push('');
     if (msg) { lines.push(msg); lines.push(''); }
     lines.push('Merci pour votre travail.');
-
     const subject = encodeURIComponent("Don – Chants d'Espérance");
     const body = encodeURIComponent(lines.join('\n'));
     const cc = encodeURIComponent(DON_EMAIL_CC);
-    const href = `mailto:${DON_EMAIL}?cc=${cc}&subject=${subject}&body=${body}`;
-
-    window.location.href = href;
+    window.location.href = `mailto:${DON_EMAIL}?cc=${cc}&subject=${subject}&body=${body}`;
     closeDonModal();
     toast("Email préparé — vérifiez avant d'envoyer", 3500);
   };
@@ -728,7 +670,6 @@ function editSong(i) {
   $('#set').classList.add('on');
   if (!mob()) setTimeout(() => $('#et').focus(), 50);
 }
-
 const closeEd = () => { $('#set').classList.remove('on'); $('#sh').classList.remove('ed'); };
 
 async function saveSong() {
@@ -802,27 +743,17 @@ function parseMulti(txt) {
         songs = [];
   let cur = null;
   for (const l of L) {
-    if (hs && /^#+\s*\S/.test(l)) {
-      cur = { h: l.replace(/^#+\s*/, '').trim(), lines: [] };
-      songs.push(cur);
-      continue;
-    }
+    if (hs && /^#+\s*\S/.test(l)) { cur = { h: l.replace(/^#+\s*/, '').trim(), lines: [] }; songs.push(cur); continue; }
     if (!hs && /^\s*[-=_]{3,}\s*$/.test(l)) { cur = null; continue; }
     if (!cur) {
       if (hs || !l.trim()) continue;
-      cur = { h: l.trim(), lines: [] };
-      songs.push(cur);
-      continue;
+      cur = { h: l.trim(), lines: [] }; songs.push(cur); continue;
     }
     cur.lines.push(l);
   }
   return songs.map(s => {
     const m = s.h.match(/^(\d{1,4})\s*[.)\-–]?\s+(.+)$/);
-    return {
-      n: m ? +m[1] : null,
-      t: m ? m[2] : s.h,
-      b: parseLy(s.lines.join('\n'))
-    };
+    return { n: m ? +m[1] : null, t: m ? m[2] : s.h, b: parseLy(s.lines.join('\n')) };
   }).filter(s => s.t && s.b.length);
 }
 
@@ -869,8 +800,7 @@ async function readImport(f) {
   const ok = await Dlg.open(
     'Importer des chants',
     songs.length + ' chant' + (songs.length > 1 ? 's' : '') + ' détecté' + (songs.length > 1 ? 's' : '') + ' :\n' + preview + '\n\nLes importer dans Mes chants ?',
-    'Importer',
-    'Annuler'
+    'Importer', 'Annuler'
   );
   if (!ok) throw 0;
   return { songs };
@@ -885,16 +815,11 @@ async function importSongs(f) {
       if (!r || !r.t || !Array.isArray(r.b) || !r.b.length) continue;
       const u = r.u || 'u' + Date.now().toString(36) + n;
       let i = DATA.findIndex(s => s.u === u);
-      const rec = {
-        u,
-        n: r.n ?? null,
-        t: String(r.t),
-        b: r.b.map(x => ({ k: x.k === 'r' ? 'r' : 'v', l: String(x.l || ''), x: String(x.x || '') }))
-      };
+      const rec = { u, n: r.n ?? null, t: String(r.t),
+        b: r.b.map(x => ({ k: x.k === 'r' ? 'r' : 'v', l: String(x.l || ''), x: String(x.x || '') })) };
       if (i < 0) { DATA.push({ c: 'perso', ...rec }); i = DATA.length - 1; }
       else { Object.assign(DATA[i], rec); DATA[i].del = false; }
-      prep(DATA[i]);
-      byId[DATA[i].id] = i;
+      prep(DATA[i]); byId[DATA[i].id] = i;
       await dbp('readwrite', o => o.put(rec), 'songs');
       n++;
     }
@@ -927,11 +852,7 @@ $('#sb').addEventListener('click', async e => {
   else if (id === 'exb') exportSongs();
   else if (id === 'imb') $('#imf').click();
 });
-
-$('#sb').addEventListener('change', e => {
-  if (e.target.id === 'imf') importSongs(e.target.files[0]);
-});
-
+$('#sb').addEventListener('change', e => { if (e.target.id === 'imf') importSongs(e.target.files[0]); });
 $('#newb').onclick = () => editSong(null);
 
 /* ============================================
@@ -939,8 +860,8 @@ $('#newb').onclick = () => editSong(null);
    ============================================ */
 const st = $('#stage');
 let plan = [], p = 0, s = 0, idle, wl;
-let baseFontSize = 0;       // taille de base calculée une fois par chant
-let drawLock = false;       // verrou anti-clic-trop-rapide
+let baseFontSize = 0;
+let drawLock = false;
 let drawPending = null;
 
 function slides(sg) {
@@ -955,10 +876,6 @@ function slides(sg) {
   return out;
 }
 
-/* ---------- CALCUL DE LA TAILLE UNIFORME PAR CHANT ---------- */
-/* On teste toutes les diapositives du chant (couplets + refrain) pour trouver
-   la plus petite taille qui évite le débordement. Cette taille est ensuite
-   appliquée à toutes les diapositives du chant. */
 function computeBaseFontSize(sg) {
   const sl = slides(sg);
   const b = $('#slide');
@@ -966,17 +883,10 @@ function computeBaseFontSize(sg) {
   const c = getComputedStyle(b);
   const W = b.clientWidth - parseFloat(c.paddingLeft) * 2;
   const H = b.clientHeight - parseFloat(c.paddingTop) * 2 - $('#lab').offsetHeight * 2;
-
-  // Taille de départ (basée sur l'écran et la préférence utilisateur)
   let f = Math.max(20, Math.min(innerHeight * .12, innerWidth * .08) * pf.sc);
-
-  // Sauvegarder l'état actuel du texte
   const oldFont = t.style.fontSize;
   const oldClass = t.className;
-  const oldText = t.textContent;
   const oldHTML = t.innerHTML;
-
-  // Tester chaque diapositive
   for (const x of sl) {
     if (x.k === 't') {
       t.innerHTML = (sg.n != null ? `<div class="tn">${sg.n}</div>` : '') +
@@ -985,8 +895,6 @@ function computeBaseFontSize(sg) {
       t.textContent = x.x;
     }
     t.style.fontSize = f + 'px';
-
-    // Réduire si nécessaire
     let trial = f;
     while (trial > 16 && (t.offsetHeight > H || t.scrollWidth > t.clientWidth + 1 || t.offsetWidth > W)) {
       trial -= 2;
@@ -994,17 +902,12 @@ function computeBaseFontSize(sg) {
     }
     if (trial < f) f = trial;
   }
-
-  // Restaurer l'état
   t.style.fontSize = oldFont;
   t.className = oldClass;
-  if (oldHTML !== oldText) t.innerHTML = oldHTML;
-  else t.textContent = oldText;
-
+  t.innerHTML = oldHTML;
   return f;
 }
 
-/* ---------- APPARENCE DU TEXTE (partagée) ---------- */
 function applyTextStyle() {
   const t = $('#txt');
   t.style.fontFamily = F[pf.font] || F.serif;
@@ -1014,7 +917,6 @@ function applyTextStyle() {
   st.style.setProperty('--st', pf.color || '#f5f1e6');
 }
 
-/* ---------- CONTENU D'UNE DIAPOSITIVE ---------- */
 function applySlideContent(x, sg) {
   const t = $('#txt');
   t.className = x.k === 'r' ? 'r' : '';
@@ -1035,68 +937,49 @@ function applySlideContent(x, sg) {
   fit();
 }
 
-/* ---------- AJUSTEMENT DE LA TAILLE (utilise baseFontSize) ---------- */
 function fit() {
   const t = $('#txt');
   const b = $('#slide');
   const c = getComputedStyle(b);
   const W = b.clientWidth - parseFloat(c.paddingLeft) * 2;
   const H = b.clientHeight - parseFloat(c.paddingTop) * 2 - $('#lab').offsetHeight * 2;
-
   if (!baseFontSize) {
     baseFontSize = Math.max(20, Math.min(innerHeight * .12, innerWidth * .08) * pf.sc);
   }
-
   let f = baseFontSize;
   t.style.fontSize = f + 'px';
-
-  // Sécurité : si malgré le calcul de base ça déborde (rare), on réduit
   while (f > 16 && (t.offsetHeight > H || t.scrollWidth > t.clientWidth + 1 || t.offsetWidth > W)) {
     f -= 2;
     t.style.fontSize = f + 'px';
   }
 }
 
-/* ---------- DESSIN AVEC TRANSITION ---------- */
 function draw(instant = false) {
   const sg = DATA[plan[p]];
   if (!sg) return;
-
   const sl = slides(sg);
   s = Math.max(0, Math.min(s, sl.length - 1));
   const x = sl[s];
   const t = $('#txt');
-
-  // Si une transition est en cours, on mémorise la demande
   if (drawLock && !instant) {
     clearTimeout(drawPending);
     drawPending = setTimeout(() => draw(instant), 40);
     return;
   }
-
-  // Mode instantané : premier affichage, écran secondaire, etc.
   if (instant) {
     baseFontSize = computeBaseFontSize(sg);
     applySlideContent(x, sg);
     return;
   }
-
-  // Mode transitionné : fondu sortant
   drawLock = true;
   t.classList.add('swap-out');
-
   setTimeout(() => {
-    // Le texte est invisible : on remplace le contenu
     baseFontSize = computeBaseFontSize(sg);
     applySlideContent(x, sg);
-
-    // Fondu entrant
     t.classList.add('swap-in');
-    void t.offsetWidth;            // ← reflow forcé : indispensable
+    void t.offsetWidth;
     t.classList.remove('swap-in');
     t.classList.remove('swap-out');
-
-    // Déverrouillage après la fin de l'animation
     setTimeout(() => { drawLock = false; }, 240);
   }, 220);
 }
@@ -1109,17 +992,14 @@ function show() {
   sync();
   if (st.classList.contains('on') && plan.length) draw();
   meta();
+  if (pvTab === 'slides') renderSlidesGrid();
 }
 
 let pw, lastBg = '';
-
 function sync() {
   const m = {
     t: 'state',
-    songs: plan.map(i => {
-      const g = DATA[i];
-      return { c: g.c, n: g.n, t: g.t, b: g.b };
-    }),
+    songs: plan.map(i => { const g = DATA[i]; return { c: g.c, n: g.n, t: g.t, b: g.b } }),
     p, s, pf, blank: st.classList.contains('blank')
   };
   [$('#pvf').contentWindow, pw].forEach(w => {
@@ -1139,7 +1019,7 @@ function outState(m) {
     lastBg = k;
     (media.some(x => x.id === pf.bg) || PRE.some(x => x[0] === pf.bg) ? Promise.resolve() : loadMedia()).then(applyBg);
   }
-  if (plan.length) draw(true);   // ← instantané dans la fenêtre secondaire
+  if (plan.length) draw(true);
   else ['#txt', '#lab', '#fl', '#fr'].forEach(q => { $(q).textContent = ''; });
 }
 
@@ -1152,6 +1032,7 @@ function meta() {
       (x.k === 't' ? 'Titre' : x.k === 'r' ? 'Refrain' : 'Couplet ' + (x.l || '')) +
       ` (${s + 1}/${sl.length})` + (plan.length > 1 ? ` · chant ${p + 1}/${plan.length}` : '');
   }
+  $('#pv-title').textContent = plan.length ? ((DATA[plan[p]].n != null ? DATA[plan[p]].n + ' · ' : '') + DATA[plan[p]].t) : 'Aucun chant sélectionné';
   $('#cw').textContent = $('#tw').textContent = o ? 'Fermer le projecteur' : 'Ouvrir le projecteur';
   $('#cw').classList.toggle('on', !!o);
   $('#tw').classList.toggle('on', !!o);
@@ -1163,9 +1044,7 @@ function meta() {
   $('#cb').classList.toggle('on', st.classList.contains('blank'));
   $('#ct').classList.toggle('on', pf.title);
   $('#cr').classList.toggle('on', pf.rep);
-  $('#pvc').querySelectorAll('.card').forEach(c =>
-    c.classList.toggle('live', plan[p] === sel && +c.dataset.sk === s)
-  );
+  if (pvTab === 'slides') renderSlidesGrid();
 }
 
 function togPW() {
@@ -1178,9 +1057,7 @@ function togPW() {
 const blank = () => { st.classList.toggle('blank'); show(); };
 
 function openSong(pl, k, sk = 0) {
-  plan = pl;
-  p = k;
-  s = sk;
+  plan = pl; p = k; s = sk;
   baseFontSize = 0;
   drawLock = false;
   clearTimeout(drawPending);
@@ -1195,13 +1072,13 @@ function openSong(pl, k, sk = 0) {
     } catch (e) {}
     if (history.state !== 'stage') history.pushState('stage', '');
   }
-  // Premier affichage : instantané (pas de fondu au démarrage)
   if (st.classList.contains('on') && plan.length) {
     baseFontSize = computeBaseFontSize(DATA[plan[p]]);
     applySlideContent(slides(DATA[plan[p]])[s] || slides(DATA[plan[p]])[0], DATA[plan[p]]);
   }
   sync();
   meta();
+  if (pvTab === 'slides') renderSlidesGrid();
 }
 
 function close() {
@@ -1243,12 +1120,7 @@ function wake() {
 }
 
 const tog = k => { pf[k] = !pf[k]; savePf(); show(); };
-const size = d => {
-  pf.sc = Math.max(.4, Math.min(1.6, +(pf.sc + d).toFixed(2)));
-  baseFontSize = 0;
-  savePf();
-  show();
-};
+const size = d => { pf.sc = Math.max(.4, Math.min(1.6, +(pf.sc + d).toFixed(2))); baseFontSize = 0; savePf(); show(); };
 const fs = () => document.fullscreenElement ? document.exitFullscreen() : (st.requestFullscreen && st.requestFullscreen());
 
 $('#bx').onclick = close;
@@ -1276,13 +1148,10 @@ st.addEventListener('touchend', e => {
   const d = e.changedTouches[0].clientX - tx;
   if (Math.abs(d) > 60) { e.preventDefault(); d < 0 ? next() : prev(); }
 });
-
 addEventListener('popstate', () => { if (st.classList.contains('on')) close(); });
 addEventListener('resize', () => {
-  if (st.classList.contains('on')) {
-    baseFontSize = 0;
-    if (plan.length) fit();
-  }
+  if (st.classList.contains('on')) { baseFontSize = 0; if (plan.length) fit(); }
+  updateTabIndicator();
 });
 
 function onKey(k) {
@@ -1323,8 +1192,7 @@ $('#list').addEventListener('scroll', () => {
   $('#app').classList.toggle('scrolled', $('#list').scrollTop > 36);
 }, { passive: true });
 
-/* Wrapper meta() après renderPv */
-renderPv = (f => function () { f(); meta(); })(renderPv);
+renderPv = (f => function () { f(); meta(); if (pvTab === 'slides') renderSlidesGrid(); })(renderPv);
 
 addEventListener('message', e => {
   const m = e.data;
@@ -1338,26 +1206,14 @@ $('#ctl').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   ({
-    cp: prev,
-    cn: next,
-    cb: blank,
-    ct: () => tog('title'),
-    cr: () => tog('rep'),
+    cp: prev, cn: next, cb: blank,
+    ct: () => tog('title'), cr: () => tog('rep'),
     cs: () => $('#bs').click(),
     cw: togPW,
-    cf: () => {
-      if (!plan.length) return;
-      st.classList.add('on');
-      applyBg();
-      wake();
-      draw(true);
-    }
+    cf: () => { if (!plan.length) return; st.classList.add('on'); applyBg(); wake(); draw(true); }
   })[b.id]();
 });
 
-/* ============================================
-   MODE PROJECTION (fenêtre secondaire)
-   ============================================ */
 if (OUT) {
   document.body.classList.add('out');
   st.classList.add('on');
@@ -1374,30 +1230,21 @@ if (OUT) {
     $('#pvf').style.transform = `scale(${$('#mon').clientWidth / 1280})`;
   }).observe($('#mon'));
   setInterval(meta, 1500);
+  // Initialiser l'indicateur du segmenté
+  requestAnimationFrame(updateTabIndicator);
 }
 
-/* ============================================
-   CHARGEMENT INITIAL
-   ============================================ */
 loadCustom().then(() => {
   prog = ls.get('ce_prog', []).filter(i => i in byId).map(i => byId[i]);
   saveProg();
   setView('songs');
   renderPv();
 });
-
 loadMedia().then(applyBg);
-
 if (OUT) (window.opener || window.parent).postMessage({ t: 'ready' }, '*');
 
-/* ============================================
-   SPLASH
-   ============================================ */
 initSplash();
 
-/* ============================================
-   SERVICE WORKER + NOTIFICATION MAJ
-   ============================================ */
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').then(reg => {
     reg.addEventListener('updatefound', () => {
